@@ -4,12 +4,12 @@ from collections import Counter
 from contextlib import redirect_stderr
 from html.parser import HTMLParser
 from http.cookiejar import CookieJar
-from http.server import ThreadingHTTPServer
 from io import BytesIO, StringIO
 from itertools import count
 import json
 from pathlib import Path
 import re
+import socket
 import sys
 from tempfile import TemporaryDirectory
 from threading import Thread
@@ -19,10 +19,12 @@ from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import HTTPCookieProcessor, ProxyHandler, Request, build_opener
 
+import uvicorn
+
 # Running a scenario by filename places tests/ on Python's import path.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from main import Handler
+from main import app
 from robotaxi import accounts, application, maps, notifications, orders, storage, support, views
 
 
@@ -125,13 +127,13 @@ class ScenarioTest(unittest.TestCase):
         self.enterContext(patch.object(storage, "connect", side_effect=self.connect_server))
         self.enterContext(redirect_stderr(StringIO()))
 
-        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
+        listener = self.enterContext(socket.create_server(("127.0.0.1", 0)))
+        self.url = f"http://127.0.0.1:{listener.getsockname()[1]}"
+        server = uvicorn.Server(uvicorn.Config(app, lifespan="off", log_config=None, access_log=False))
+        thread = Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
         thread.start()
         self.addCleanup(thread.join, 5)
-        self.addCleanup(server.server_close)
-        self.addCleanup(server.shutdown)
-        self.url = f"http://127.0.0.1:{server.server_port}"
+        self.addCleanup(setattr, server, "should_exit", True)
         self.client = self.new_client()
 
     def connect_server(self, **kwargs):

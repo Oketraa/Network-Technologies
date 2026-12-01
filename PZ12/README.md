@@ -4,13 +4,14 @@
 
 ## Что используется
 
-Сервер написан на Python, данные хранятся в SQLite. Интерфейс сделан на HTML, CSS и JavaScript. Для карты используется Leaflet с OpenStreetMap, для поиска адресов — Nominatim, для расчёта маршрута — OSRM. Запросы к API можно выполнять в Swagger UI. Коды входа приходят в Mailpit.
+Серверная часть написана на Python с FastAPI, запросы принимает Uvicorn. Данные хранятся в SQLite. Интерфейс сделан на HTML, CSS и JavaScript. Для карты используется Leaflet с OpenStreetMap, для поиска адресов — Nominatim, для расчёта маршрута — OSRM. Запросы к API можно выполнять в Swagger UI. Коды входа приходят в Mailpit.
 
 ## Структура
 
 | Файл или папка | Назначение |
 | --- | --- |
-| `main.py` | Запуск веб-сервера |
+| `main.py` | Маршруты FastAPI и запуск сервера |
+| `requirements.txt` | Зависимости Python |
 | `robotaxi/` | Обработка запросов, логика приложения и работа с базой |
 | `templates/` и `static/` | Страницы, стили, скрипты и изображения |
 | `tests/` | Автотесты |
@@ -29,11 +30,16 @@ docker compose up -d --build --wait
 
 Откройте [приложение](http://127.0.0.1:8000). Коды входа доступны в [Mailpit](http://127.0.0.1:8025), операции API — в [Swagger UI](http://127.0.0.1:8000/docs). База SQLite хранится в томе `robotaxi-data`.
 
-Для запуска в Windows без Docker нужен Python 3.11 или новее. В папке `PZ12` выполните `.\run.ps1` в PowerShell.
+Для запуска в Windows без Docker нужен Python 3.11 или новее. В папке `PZ12` выполните в PowerShell:
+
+```powershell
+python -m pip install -r requirements.txt
+.\run.ps1
+```
 
 ## Автотесты
 
-Тесты проверяют вход, заказ такси, обращение в поддержку и соответствие API описанию OpenAPI. Для запуска нужен Python 3.11 или новее. Выполните в папке `PZ12`:
+Тесты проверяют вход, заказ такси, обращение в поддержку и соответствие API описанию OpenAPI. Установите зависимости Python, как при запуске в Windows. Выполните в папке `PZ12`:
 
 ```powershell
 python -m unittest discover -s tests -v

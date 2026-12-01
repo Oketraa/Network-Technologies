@@ -1,1 +1,2 @@
-# RoboTaxi uses the Python 3.11+ standard library. No pip dependencies.
+fastapi==0.141.1
+uvicorn==0.53.0
