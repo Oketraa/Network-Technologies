@@ -1,0 +1,12 @@
+.git
+.idea
+.tools
+.env
+.env.*
+.venv
+venv
+data
+**/__pycache__
+**/*.py[cod]
+**/*.sqlite3*
+tests

@@ -1,0 +1,39 @@
+services:
+  api:
+    build: .
+    image: robotaxi-api:local
+    ports:
+      - "127.0.0.1:${ROBOTAXI_HTTP_PORT:-8000}:8000"
+    environment:
+      ROBOTAXI_DB: /app/data/robotaxi.sqlite3
+      ROBOTAXI_SMTP_HOST: mailpit
+      ROBOTAXI_SMTP_PORT: "1025"
+      ROBOTAXI_INBOX_PORT: "${ROBOTAXI_INBOX_PORT:-8025}"
+    volumes:
+      - robotaxi-data:/app/data
+    depends_on:
+      mailpit:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/openapi.json', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  mailpit:
+    image: axllent/mailpit:v1.31.1
+    ports:
+      - "127.0.0.1:${ROBOTAXI_INBOX_PORT:-8025}:8025"
+    environment:
+      MP_ALLOWED_HOSTS: "localhost,127.0.0.1"
+      MP_DISABLE_VERSION_CHECK: "true"
+      MP_MAX_AGE: "1h"
+      MP_MAX_MESSAGES: "100"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8025/readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  robotaxi-data:
