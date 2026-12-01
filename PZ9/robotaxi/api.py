@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 
 from . import accounts, maps, notifications, orders, support
-from .common import InputError, integer
+from .common import InputError
 
 
 @dataclass(frozen=True)
@@ -44,36 +44,47 @@ def ticket_body(ticket):
     }
 
 
-def read_resource(db, session, path, query):
-    account = accounts.get_account(db, session)
-    if path == "/api/map/address":
-        if account is None:
-            return 401, {"error": SIGN_IN_REQUIRED}
-        try:
-            label = maps.reverse_address(maps.point(query.get("point", "")))
-        except InputError as exc:
-            return 422, {"error": str(exc)}
-        return 200, {"label": label}
-    if path == "/api/me":
-        if account is None:
-            return 401, {"error": SIGN_IN_REQUIRED}
-        return 200, account_body(account)
+def read_address(db, account, resource_id, query):
+    try:
+        label = maps.reverse_address(maps.point(query.get("point", "")))
+    except InputError as exc:
+        return 422, {"error": str(exc)}
+    return 200, {"label": label}
 
-    parts = path.split("/")
-    if len(parts) != 4 or parts[2] not in ("orders", "tickets"):
-        return 404, {"error": "Ресурс не найден."}
-    if account is None:
-        return 401, {"error": SIGN_IN_REQUIRED}
-    resource_id = integer(parts[3])
-    if parts[2] == "orders":
-        order = orders.get_order(db, resource_id, account["id"])
-        if order is None:
-            return 404, {"error": "Заказ не найден."}
-        return 200, order_body(order)
+
+def read_account(db, account, resource_id, query):
+    return 200, account_body(account)
+
+
+def read_order(db, account, resource_id, query):
+    order = orders.get_order(db, resource_id, account["id"])
+    if order is None:
+        return 404, {"error": "Заказ не найден."}
+    return 200, order_body(order)
+
+
+def read_ticket(db, account, resource_id, query):
     ticket = support.get_ticket(db, resource_id, account["id"])
     if ticket is None:
         return 404, {"error": "Обращение не найдено."}
     return 200, ticket_body(ticket)
+
+
+READ_OPERATIONS = {
+    "/api/me": read_account,
+    "/api/orders/{id}": read_order,
+    "/api/tickets/{id}": read_ticket,
+    "/api/map/address": read_address,
+}
+
+
+def read_resource(db, session, handler, resource_id, query):
+    if handler is None:
+        return 404, {"error": "Ресурс не найден."}
+    account = accounts.get_account(db, session)
+    if account is None:
+        return 401, {"error": SIGN_IN_REQUIRED}
+    return handler(db, account, resource_id, query)
 
 
 def error(status, message):
@@ -295,13 +306,7 @@ ERRORS = {
 }
 
 
-def write_resource(db, session, method, path, data, confirmation):
-    route = OPERATIONS.get((method, path))
-    resource_id = None
-    if route is None and method == "POST" and path.startswith("/api/orders/") and path.endswith("/cancel"):
-        resource_id = integer(path.removeprefix("/api/orders/").removesuffix("/cancel"))
-        if resource_id is not None:
-            route = OPERATIONS[("POST", "/api/orders/{id}/cancel")]
+def write_resource(db, session, route, resource_id, data, confirmation):
     if route is None:
         return error(404, "Операция не найдена.")
     account = accounts.get_account(db, session)
@@ -311,7 +316,7 @@ def write_resource(db, session, method, path, data, confirmation):
         return error(401, SIGN_IN_REQUIRED)
     try:
         validate_body(data, route.body)
-        if method == "DELETE":
+        if route.handler is delete_account:
             data = {"confirmation": confirmation}
         return route.handler(db, session, account, data, resource_id)
     except InputError as exc:
